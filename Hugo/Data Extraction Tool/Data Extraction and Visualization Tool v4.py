@@ -6459,6 +6459,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
     btn_calc = tk.Button(custom_toolbar,text="Σ",command=open_signal_creator,relief="flat")
     btn_calc.pack(side="left",padx=3)
     ToolTip(btn_calc,"Create calculated signal")
+    ttk.Separator(custom_toolbar,orient="vertical").pack(side="left", fill="y", padx=8)
     btn_fft = tk.Button(custom_toolbar,text="FFT",command=set_fft,relief="flat")
     btn_fft.pack(side="left",padx=3)
     ToolTip(btn_fft,"FFT analysis")
