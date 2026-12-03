@@ -3029,6 +3029,21 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
             ax.margins(x=0)
 
             ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M:%S"))
+
+            if df.index.normalize().nunique() > 1:
+
+                secax = ax.secondary_xaxis("bottom")
+
+                secax.xaxis.set_major_locator(mdates.DayLocator())
+
+                secax.xaxis.set_major_formatter(mdates.DateFormatter("%d-%m-%Y"))
+
+                secax.spines["bottom"].set_position(("outward", 18))
+
+                secax.spines["bottom"].set_visible(False)
+
+                secax.tick_params(axis="x",which="major",length=6,width=1,pad=2,labelsize=8)
+            
             ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f"{y:.3f}".rstrip("0").rstrip(".")))
 
             axes.append(ax)
