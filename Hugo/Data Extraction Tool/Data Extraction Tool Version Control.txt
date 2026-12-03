@@ -123,3 +123,13 @@ Double click to change the axis position.
 Python based creation of signals.
 Possibility to copy the graph to clipboard.
 
+v4 
+
+Introduced FFT analysis.
+Small bugfixes.
+
+v5
+
+Y=f(X) graphs
+
+
