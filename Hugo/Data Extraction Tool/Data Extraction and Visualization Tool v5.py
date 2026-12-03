@@ -2467,7 +2467,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
     if new_window:
         plot_win = tk.Toplevel(root)
         plot_win.title("Plot")
-        plot_win.geometry("1000x650")
+        plot_win.geometry("1270x750")
 
         container = plot_win
 
@@ -2485,10 +2485,6 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
     paned.add(center_frame, stretch="always")
     paned.add(right_frame)
-
-    if new_window:
-        plot_win.title("Plot")
-        plot_win.geometry("1000x650")
     
     df = None
     analog_signals = []
