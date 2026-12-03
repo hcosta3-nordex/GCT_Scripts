@@ -6584,7 +6584,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
     ttk.Separator(custom_toolbar,orient="vertical").pack(side="left", fill="y", padx=8)
     btn_xy = tk.Button(custom_toolbar,text="Y(X)",command=open_xy_plot,relief="flat")
     btn_xy.pack(side="left", padx=3)
-    ToolTip(btn_xy, "Create X-Y plot")
+    ToolTip(btn_xy, "Create Y=f(X) plot")
     ttk.Separator(custom_toolbar,orient="vertical").pack(side="left", fill="y", padx=8)
     btn10 = tk.Button(custom_toolbar, text="✂", command=open_cutter, relief="flat")
     btn10.pack(side="left", padx=3)
