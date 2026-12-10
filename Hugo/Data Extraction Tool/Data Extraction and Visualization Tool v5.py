@@ -2379,33 +2379,42 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
             except:
                 pass
 
-        x_dt = mdates.num2date(event.xdata)
         y_val = event.ydata
 
-        if source_selected.lower() in ["opclogger", "mfr opclogger"]:
+        if getattr(ax, "_is_xy", False):
 
-            time_txt = x_dt.strftime("%H:%M:%S")
-
-        elif source_selected.lower() == "mfr tsdl":
-
-            time_txt = (
-                f"{x_dt.strftime('%H:%M:%S')}."
-                f"{x_dt.microsecond:06d}"
-            ).rstrip("0").rstrip(".")
+            txt = (
+                f"X={event.xdata:.3f}\n"
+                f"Y={y_val:.3f}"
+            )
 
         else:
 
-            ms = int(x_dt.microsecond / 1000)
+            x_dt = mdates.num2date(event.xdata)
 
-            time_txt = (
-                f"{x_dt.strftime('%H:%M:%S')}."
-                f"{ms:03d}"
-            ).rstrip("0").rstrip(".")
-        
-        txt = (
-            f"{time_txt}\n"
-            f"{y_val:.3f}"
-        )
+            if source_selected.lower() in ["opclogger", "mfr opclogger"]:
+                time_txt = x_dt.strftime("%H:%M:%S")
+
+            elif source_selected.lower() == "mfr tsdl":
+
+                time_txt = (
+                    f"{x_dt.strftime('%H:%M:%S')}."
+                    f"{x_dt.microsecond:06d}"
+                ).rstrip("0").rstrip(".")
+
+            else:
+
+                ms = int(x_dt.microsecond / 1000)
+
+                time_txt = (
+                    f"{x_dt.strftime('%H:%M:%S')}."
+                    f"{ms:03d}"
+                ).rstrip("0").rstrip(".")
+
+            txt = (
+                f"{time_txt}\n"
+                f"{y_val:.3f}"
+            )
 
         xmin, xmax = ax.get_xlim()
         ymin, ymax = ax.get_ylim()
@@ -2962,23 +2971,32 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                 xy = xy_axes[i]
 
-                x = pd.to_numeric(df[xy["x"]].astype(str).str.replace(",", ".", regex=False),errors="coerce")
+                x = pd.to_numeric(
+                    df[xy["x"]].astype(str).str.replace(",", ".", regex=False),
+                    errors="coerce"
+                )
 
-                y = pd.to_numeric(df[xy["y"]].astype(str).str.replace(",", ".", regex=False),errors="coerce")
+                y = pd.to_numeric(
+                    df[xy["y"]].astype(str).str.replace(",", ".", regex=False),
+                    errors="coerce"
+                )
 
                 mask = x.notna() & y.notna()
 
-                ax.scatter(x[mask],y[mask],s=8,alpha=0.7,color="blue")
+                x_vals = x[mask].to_numpy()
+                y_vals = y[mask].to_numpy()
+
+                ax.scatter(x_vals,y_vals,s=8,alpha=0.7,color="blue")
 
                 ax.set_xlabel(xy["x"])
                 ax.set_ylabel(xy["y"])
-
                 ax.grid(True)
 
                 ax._is_xy = True
+                ax._xy_x = x_vals
+                ax._xy_y = y_vals
 
                 axes.append(ax)
-
                 continue
 
             for j, var in enumerate(plot_data[i]):
@@ -3134,6 +3152,84 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
             line._balls.append(ball)
 
+    def create_xy_vertical_balls_manual(ax,xpos,line):
+
+        xdata = np.asarray(ax._xy_x)
+        ydata = np.asarray(ax._xy_y)
+
+        tolerance = 0.02
+
+        indices = np.where(np.abs(xdata - xpos) <= tolerance)[0]
+
+        if len(indices) == 0:
+
+            idx = np.argmin(np.abs(xdata - xpos))
+
+            indices = [idx]
+
+        for idx in indices:
+
+            ball, = ax.plot(
+                [xdata[idx]],
+                [ydata[idx]],
+                marker="o",
+                color="orange",
+                linestyle="None",
+                markersize=5,
+                picker=5,
+                zorder=200
+            )
+
+            ball._is_measure_ball = True
+            ball._ball_x = float(xdata[idx])
+            ball._ball_y = float(ydata[idx])
+
+            ball._signal = f"XY_{idx}"
+
+            ball._parent_line = line
+            ball._ball_index = len(line._balls)
+
+            line._balls.append(ball)
+
+    def create_xy_horizontal_balls_manual(ax,ypos,line):
+
+        xdata = np.asarray(ax._xy_x)
+        ydata = np.asarray(ax._xy_y)
+
+        tolerance = 0.01
+
+        indices = np.where(np.abs(ydata - ypos) <= tolerance)[0]
+
+        if len(indices) == 0:
+
+            idx = np.argmin(np.abs(ydata - ypos))
+
+            indices = [idx]
+
+        for idx in indices:
+
+            ball, = ax.plot(
+                [xdata[idx]],
+                [ydata[idx]],
+                marker="o",
+                color="orange",
+                linestyle="None",
+                markersize=5,
+                picker=5,
+                zorder=200
+            )
+
+            ball._is_measure_ball = True
+            ball._ball_x = float(xdata[idx])
+            ball._ball_y = float(ydata[idx])
+
+            ball._signal = f"XY_{idx}"
+
+            ball._parent_line = line
+            ball._ball_index = len(line._balls)
+
+            line._balls.append(ball)
+
     def create_horizontal_balls(ax, y,line):
         
         for signal in ax.get_lines():
@@ -3186,6 +3282,128 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                         ball._ball_index = len(line._balls)
 
                         line._balls.append(ball)
+
+    def create_xy_vertical_balls(ax, xpos, line):
+
+        xdata = np.asarray(ax._xy_x)
+        ydata = np.asarray(ax._xy_y)
+
+        tolerance = 1e-9
+
+        indices = np.where(
+            np.abs(xdata - xpos) <= tolerance
+        )[0]
+
+        if len(indices) == 0:
+
+            idx = np.argmin(
+                np.abs(xdata - xpos)
+            )
+
+            indices = [idx]
+
+        for idx in indices:
+
+            ball, = ax.plot(
+                [xdata[idx]],
+                [ydata[idx]],
+                marker="o",
+                color="orange",
+                linestyle="None",
+                markersize=5,
+                picker=5,
+                zorder=200
+            )
+
+            ball._is_measure_ball = True
+            ball._ball_x = float(xdata[idx])
+            ball._ball_y = float(ydata[idx])
+            ball._parent_line = line
+            ball._signal = f"XY_{idx}"
+
+            line._balls.append(ball)
+
+    def create_xy_tracker_labels(ax, xpos, line):
+
+        xdata = np.asarray(ax._xy_x)
+        ydata = np.asarray(ax._xy_y)
+
+        idx = np.argmin(np.abs(xdata - xpos))
+
+        x = float(xdata[idx])
+        y = float(ydata[idx])
+
+        marker, = ax.plot(
+            [x],
+            [y],
+            marker="o",
+            markersize=5,
+            color="orange",
+            linestyle="None",
+            picker=5,
+            zorder=300
+        )
+
+        marker._is_measure_ball = True
+        marker._ball_x = x
+        marker._ball_y = y
+        marker._signal = "XY"
+        marker._parent_line = line
+
+        line._balls = [marker]
+        line._tracker_items = []
+
+        label = create_draggable_label(
+            ax,
+            x,
+            y + 0.03 * (ax.get_ylim()[1] - ax.get_ylim()[0]),
+            f"{y:.3f}".rstrip("0").rstrip("."),
+            color="blue"
+        )
+
+        label._is_cursor_label = True
+
+        line._tracker_items.append(("XY", marker, label))
+
+    def create_xy_horizontal_balls(ax, ypos, line):
+
+        xdata = np.asarray(ax._xy_x)
+        ydata = np.asarray(ax._xy_y)
+
+        tolerance = 1e-9
+
+        indices = np.where(
+            np.abs(ydata - ypos) <= tolerance
+        )[0]
+
+        if len(indices) == 0:
+
+            idx = np.argmin(
+                np.abs(ydata - ypos)
+            )
+
+            indices = [idx]
+
+        for idx in indices:
+
+            ball, = ax.plot(
+                [xdata[idx]],
+                [ydata[idx]],
+                marker="o",
+                color="orange",
+                linestyle="None",
+                markersize=5,
+                picker=5,
+                zorder=200
+            )
+
+            ball._is_measure_ball = True
+            ball._ball_x = float(xdata[idx])
+            ball._ball_y = float(ydata[idx])
+            ball._parent_line = line
+            ball._signal = f"XY_{idx}"
+
+            line._balls.append(ball)
 
     def on_release(event):
 
@@ -3288,7 +3506,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                 mouse_pressed["state"] = True
                 return
-
+    
     def on_motion(event):
 
         if zoom_x_drag["active"]:
@@ -3392,6 +3610,36 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
             if getattr(line, "line_type", "") == "vertical":
 
+                if getattr(ax, "_is_xy", False):
+
+                    xpos = event.xdata
+
+                    line.set_xdata([xpos, xpos])
+
+                    for ball in line._balls:
+                        ball.remove()
+
+                    line._balls.clear()
+
+                    if getattr(line, "_xy_mode", "nearest") == "manual":
+
+                        create_xy_vertical_balls_manual(ax,xpos,line)
+
+                    else:
+
+                        create_xy_vertical_balls(ax,xpos,line)
+
+                    if not getattr(txt, "_manual_position", False):
+                        txt.xy = (xpos,txt.xy[1])
+
+                    txt.set_text(f"{xpos:.3f}")
+
+                    update_measurements()
+                    update_slopes()
+
+                    canvas.draw_idle()
+                    return
+
                 new_time = pd.Timestamp(mdates.num2date(event.xdata)).tz_localize(None)
 
                 nearest_time = min(df.index,key=lambda t: abs(t - new_time))
@@ -3441,6 +3689,37 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
             elif getattr(line, "line_type", "") == "horizontal":
 
+                if getattr(ax, "_is_xy", False):
+
+                    ypos = event.ydata
+
+                    line.set_ydata([ypos, ypos])
+
+                    for ball in line._balls:
+                        ball.remove()
+
+                    line._balls.clear()
+
+                    if getattr(line, "_xy_mode", "nearest") == "manual":
+
+                        create_xy_horizontal_balls_manual(ax,ypos,line)
+
+                    else:
+
+                        create_xy_horizontal_balls(ax,ypos,line)
+
+                    if not getattr(txt, "_manual_position", False):
+                        txt.xy = (txt.xy[0],ypos)
+
+                    txt.set_text(f"{ypos:.3f}")
+
+                    update_measurements()
+                    update_slopes()
+
+                    canvas.draw_idle()
+                    return
+
+
                 line.set_ydata([event.ydata, event.ydata])
 
                 for ball in line._balls:
@@ -3466,6 +3745,57 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 update_slopes()
 
             elif getattr(line, "line_type", "") == "tracker":
+
+                if getattr(ax, "_is_xy", False):
+
+                    xpos = event.xdata
+
+                    line.set_xdata([xpos, xpos])
+
+                    xdata = np.asarray(ax._xy_x)
+                    ydata = np.asarray(ax._xy_y)
+
+                    idx = np.argmin(np.abs(xdata - xpos))
+
+                    x = float(xdata[idx])
+                    y = float(ydata[idx])
+
+                    marker = line._tracker_items[0][1]
+                    label = line._tracker_items[0][2]
+
+                    marker.set_data([x], [y])
+
+                    marker._ball_x = x
+                    marker._ball_y = y
+
+                    if not getattr(label, "_manual_position", False):
+                        label.xy = (
+                            x,
+                            y + 0.03 * (
+                                ax.get_ylim()[1]
+                                - ax.get_ylim()[0]
+                            )
+                        )
+
+                    label.set_text(
+                        f"{y:.3f}".rstrip("0").rstrip(".")
+                    )
+
+                    if not getattr(txt, "_manual_position", False):
+                        txt.xy = (
+                            xpos,
+                            txt.xy[1]
+                        )
+
+                    txt.set_text(
+                        f"{xpos:.3f}"
+                    )
+
+                    update_measurements()
+                    update_slopes()
+
+                    canvas.draw_idle()
+                    return
 
                 new_time = pd.Timestamp(
                     mdates.num2date(event.xdata)
@@ -3579,16 +3909,23 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 line.set_ydata([y, y])
 
                 if not getattr(txt, "_manual_position", False):
-                    txt.xy = (
-                        mdates.num2date(
-                            np.mean(mdates.date2num(line.get_xdata()))
-                        ),
-                        y
-                    )
+
+                    if getattr(ax, "_is_xy", False):
+
+                        xmid = (line.get_xdata()[0]+line.get_xdata()[1]) / 2
+
+                    else:
+
+                        xmid = mdates.num2date(np.mean(mdates.date2num(line.get_xdata())))
+
+                    txt.xy = (xmid,y)
             
             elif getattr(line, "line_type", "") == "measure_y":
 
-                x = mdates.num2date(event.xdata)
+                if getattr(ax, "_is_xy", False):
+                    x = event.xdata
+                else:
+                    x = mdates.num2date(event.xdata)
 
                 line.set_xdata([x, x])
 
@@ -3606,7 +3943,10 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
             txt = selected_text["obj"]
 
-            new_x = mdates.num2date(event.xdata)
+            if getattr(event.inaxes, "_is_xy", False):
+                new_x = event.xdata
+            else:
+                new_x = mdates.num2date(event.xdata)
             new_y = event.ydata
 
             if getattr(txt, "_is_legend_text", False):
@@ -4185,6 +4525,10 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 "Inline edit error:",
                 repr(e)
             )
+
+    def preserve_limits(ax):
+
+        return (ax.get_xlim(),ax.get_ylim())
     
     def on_pick(event):
 
@@ -4209,6 +4553,9 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                 if getattr(artist, "line_type", "") == "slope":
 
+                    ax = artist.axes
+                    xlim, ylim = preserve_limits(ax)
+
                     for s in slopes[:]:
 
                         if s["line"] is artist:
@@ -4221,12 +4568,18 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                             break
 
                     mode["delete_slope"] = False
+                    ax.set_xlim(xlim)
+                    ax.set_ylim(ylim)
                     canvas.draw_idle()
                     return
         
         if mode["delete_slope"]:
 
             if getattr(artist, "_is_slope_text", False):
+
+                line = artist._line
+                ax = line.axes
+                xlim, ylim = preserve_limits(ax)
 
                 line = artist._line
 
@@ -4247,6 +4600,8 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                 mode["delete_slope"] = False
 
+                ax.set_xlim(xlim)
+                ax.set_ylim(ylim)
                 canvas.draw_idle()
                 return
 
@@ -4254,10 +4609,11 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
             if isinstance(artist, Line2D):
 
-                if getattr(artist, "line_type", "") in (
-                    "measure_x",
-                    "measure_y"
-                ):
+                if getattr(artist, "line_type", "") in ("measure_x","measure_y"):
+
+                    line = artist._line
+                    ax = line.axes
+                    xlim, ylim = preserve_limits(ax)
 
                     try:
                         artist.remove()
@@ -4294,6 +4650,8 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                     mode["delete_measure"] = False
 
+                    ax.set_xlim(xlim)
+                    ax.set_ylim(ylim)
                     canvas.draw_idle()
                     return
 
@@ -4304,6 +4662,9 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 line_type = getattr(artist, "line_type", "")
 
                 if line_type in ("vertical", "horizontal", "tracker"):
+
+                    ax = artist.axes
+                    xlim, ylim = preserve_limits(ax)
 
                     for line, txt, ax in lines[:]:
 
@@ -4366,6 +4727,8 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                     mode["delete_line"] = False
 
+                    ax.set_xlim(xlim)
+                    ax.set_ylim(ylim)
                     canvas.draw_idle()
                     return
 
@@ -4376,6 +4739,9 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 line_type = getattr(artist, "line_type", "")
 
                 if line_type in ("vertical", "horizontal", "tracker"):
+
+                    ax = artist.axes
+                    xlim, ylim = preserve_limits(ax)
 
                     for line, txt, ax in lines[:]:
 
@@ -4399,6 +4765,8 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                     mode["delete_line"] = False
 
+                    ax.set_xlim(xlim)
+                    ax.set_ylim(ylim)
                     canvas.draw_idle()
                     return
 
@@ -4478,6 +4846,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                 artist.set_color("red")
                 canvas.draw_idle()
+
                 selected_measurement_points.append(artist)
 
                 if len(selected_measurement_points) == 2:
@@ -4485,19 +4854,65 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                     p1 = selected_measurement_points[0]
                     p2 = selected_measurement_points[1]
 
-                    dt = abs(p2._ball_x - p1._ball_x) * 86400
-
-                    if dt == 0:
-                        selected_measurement_points.clear()
-                        mode["slope"] = False
-                        return
-
-                    slope = ((p2._ball_y - p1._ball_y) / dt)*60 # slope per minute 
-
                     ax = artist.axes
 
-                    x1 = mdates.num2date(p1._ball_x)
-                    x2 = mdates.num2date(p2._ball_x)
+                    if getattr(ax, "_is_xy", False):
+
+                        dx = p2._ball_x - p1._ball_x
+
+                        if abs(dx) < 1e-12:
+                            selected_measurement_points.clear()
+                            mode["slope"] = False
+                            return
+
+                        slope = (
+                            p2._ball_y - p1._ball_y
+                        ) / dx
+
+                        slope_label = (
+                            f"Slope={slope:.6f}"
+                        )
+
+                        x1 = p1._ball_x
+                        x2 = p2._ball_x
+
+                        mid_x = (
+                            p1._ball_x +
+                            p2._ball_x
+                        ) / 2
+
+                    else:
+
+                        dt = abs(
+                            p2._ball_x -
+                            p1._ball_x
+                        ) * 86400
+
+                        if dt == 0:
+                            selected_measurement_points.clear()
+                            mode["slope"] = False
+                            return
+
+                        slope = (
+                            (p2._ball_y - p1._ball_y)
+                            / dt
+                        ) * 60
+
+                        slope_label = (
+                            f"Slope={slope:.6f}/min"
+                        )
+
+                        x1 = mdates.num2date(
+                            p1._ball_x
+                        )
+
+                        x2 = mdates.num2date(
+                            p2._ball_x
+                        )
+
+                        mid_x = mdates.num2date(
+                            (p1._ball_x + p2._ball_x) / 2
+                        )
 
                     line = ax.plot(
                         [x1, x2],
@@ -4509,20 +4924,19 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                     line.line_type = "slope"
 
-                    mid_x = mdates.num2date(
-                        (p1._ball_x + p2._ball_x) / 2
-                    )
-
                     mid_y = (
                         (p1._ball_y + p2._ball_y) / 2
-                        + 0.03 * (ax.get_ylim()[1] - ax.get_ylim()[0])
+                        + 0.03 * (
+                            ax.get_ylim()[1]
+                            - ax.get_ylim()[0]
+                        )
                     )
 
                     txt = create_draggable_label(
                         ax,
                         mid_x,
                         mid_y,
-                        f"Slope={slope:.6f}/min",
+                        slope_label,
                         color="darkorange"
                     )
 
@@ -4564,16 +4978,28 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                 if mode["measure"] == "x":
 
-                    dx = abs(p2._ball_x - p1._ball_x) * 86400
+                    if getattr(ax, "_is_xy", False):
+                        dx = abs(p2._ball_x - p1._ball_x)
+                        dx_text = f"{dx:.3f}"
+                    else:
+                        dx = abs(p2._ball_x - p1._ball_x) * 86400
+                        dx_text = f"{dx:.3f} s"
 
                     y_level = min(p1._ball_y, p2._ball_y)
 
-                    x1 = mdates.num2date(p1._ball_x)
-                    x2 = mdates.num2date(p2._ball_x)
+                    if getattr(ax, "_is_xy", False):
 
-                    xmid = mdates.num2date(
-                        (p1._ball_x + p2._ball_x) / 2
-                    )
+                        x1 = p1._ball_x
+                        x2 = p2._ball_x
+
+                        xmid = (p1._ball_x +p2._ball_x) / 2
+
+                    else:
+
+                        x1 = mdates.num2date(p1._ball_x)
+                        x2 = mdates.num2date(p2._ball_x)
+
+                        xmid = mdates.num2date((p1._ball_x + p2._ball_x) / 2)
 
                     line = ax.plot(
                         [x1, x2],
@@ -4589,7 +5015,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                         ax,
                         xmid,
                         y_level,
-                        f"{dx:.3f} s",
+                        dx_text,
                         color="blue"
                     )
 
@@ -4615,7 +5041,13 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                     offset = (p2._ball_x - p1._ball_x) * 0.2
 
-                    x_level = mdates.num2date(p1._ball_x + offset)
+                    if getattr(ax, "_is_xy", False):
+
+                        x_level = (p1._ball_x + offset)
+
+                    else:
+
+                        x_level = mdates.num2date(p1._ball_x + offset)
 
                     line = ax.plot(
                         [x_level, x_level],
@@ -4635,11 +5067,9 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                         color="magenta"
                     )
 
-                    tracker_measure = (
-                        getattr(p1._parent_line, "line_type", "") == "tracker"
-                        and
-                        getattr(p2._parent_line, "line_type", "") == "tracker"
-                    )
+                    tracker_measure = ((getattr(p1._parent_line, "line_type", "") == "tracker" and getattr(p2._parent_line, "line_type", "") == "tracker")
+                        or
+                        getattr(ax, "_is_xy", False))
 
                     measurement = {
                         "type": "y",
@@ -4848,25 +5278,45 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
             try:
 
-                p1 = next(
-                    b for b in s["p1_parent"]._balls
+                p1 = next(b for b in s["p1_parent"]._balls
                     if b._signal == s["p1_signal"]
                 )
 
-                p2 = next(
-                    b for b in s["p2_parent"]._balls
+                p2 = next(b for b in s["p2_parent"]._balls
                     if b._signal == s["p2_signal"]
                 )
 
-                dt = (p2._ball_x - p1._ball_x) * 86400
+                if getattr(s["line"].axes, "_is_xy", False):
 
-                if dt == 0:
-                    continue
+                    dx = p2._ball_x - p1._ball_x
 
-                slope = ((p2._ball_y - p1._ball_y) / dt)*60 #per minute
+                    if abs(dx) < 1e-12:
+                        continue
 
-                x1 = mdates.num2date(p1._ball_x)
-                x2 = mdates.num2date(p2._ball_x)
+                    slope = (p2._ball_y - p1._ball_y) / dx
+
+                    x1 = p1._ball_x
+                    x2 = p2._ball_x
+
+                    mid_x = (p1._ball_x + p2._ball_x) / 2
+
+                    slope_text = f"Slope={slope:.6f}"
+
+                else:
+
+                    dt = (p2._ball_x - p1._ball_x) * 86400
+
+                    if dt == 0:
+                        continue
+
+                    slope = ((p2._ball_y - p1._ball_y) / dt) * 60
+
+                    x1 = mdates.num2date(p1._ball_x)
+                    x2 = mdates.num2date(p2._ball_x)
+
+                    mid_x = mdates.num2date((p1._ball_x + p2._ball_x) / 2)
+
+                    slope_text = (f"Slope={slope:.6f}/min")
 
                 y1 = p1._ball_y
                 y2 = p2._ball_y
@@ -4874,20 +5324,14 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 s["line"].set_xdata([x1, x2])
                 s["line"].set_ydata([y1, y2])
 
-                if not getattr(s["text"], "_manual_position", False):
+                if not getattr(s["text"],"_manual_position",False):
 
-                    s["text"].xy = (
-                        mdates.num2date(
-                            (p1._ball_x + p2._ball_x) / 2
-                        ),
-                        (y1 + y2) / 2
-                    )
+                    s["text"].xy = (mid_x,(y1 + y2) / 2)
 
-                s["text"].set_text(
-                    f"Slope={slope:.6f}/min"
-                )
+                s["text"].set_text(slope_text)
 
             except Exception as e:
+
                 toast("Data Extraction Tool",f"Slope update error: {e}")
 
     def delete_single_slope_mode():
@@ -4930,16 +5374,25 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                         if b._signal == m["signal2"]
                     )
 
-                    dx = abs(p2._ball_x - p1._ball_x) * 86400
+                    if getattr(m["line"].axes, "_is_xy", False):
+
+                        dx = abs(p2._ball_x - p1._ball_x)
+
+                        x1 = p1._ball_x
+                        x2 = p2._ball_x
+
+                        xmid = (p1._ball_x +p2._ball_x) / 2
+
+                    else:
+
+                        dx = abs(p2._ball_x - p1._ball_x) * 86400
+
+                        x1 = mdates.num2date(p1._ball_x)
+                        x2 = mdates.num2date(p2._ball_x)
+
+                        xmid = mdates.num2date((p1._ball_x + p2._ball_x) / 2)
 
                     y_level = m["line"].get_ydata()[0]
-
-                    x1 = mdates.num2date(p1._ball_x)
-                    x2 = mdates.num2date(p2._ball_x)
-
-                    xmid = mdates.num2date(
-                        (p1._ball_x + p2._ball_x) / 2
-                    )
 
                     m["line"].set_xdata([x1, x2])
                     m["line"].set_ydata([y_level, y_level])
@@ -4947,7 +5400,10 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                     if not getattr(m["text"], "_manual_position", False):
                         m["text"].xy = (xmid, y_level)
 
-                    m["text"].set_text(f"{dx:.3f} s")
+                    if getattr(m["line"].axes, "_is_xy", False):
+                        m["text"].set_text(f"{dx:.3f}")
+                    else:
+                        m["text"].set_text(f"{dx:.3f} s")
 
                 elif m.get("tracker_measure", False):
 
@@ -5567,40 +6023,143 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
         ttk.Button(right_frame, text="Add Plot Area",command=add_plot_area).pack(pady=5)
 
     def open_manual_vline():
+
         win = tk.Toplevel(root)
+
         win.title("Add Vertical Line")
-        win.geometry("300x180")
+        win.geometry("300x190")
         win.resizable(True, True)
 
-        def get_time_format_label():
-            if source_selected.lower() in ["opclogger", "mfr opclogger"]:
-                return "Enter Time (HH:MM:SS)"
-            elif source_selected.lower() == "mfr tsdl":
-                return "Enter Time (HH:MM:SS.ffffff)"
-            elif source_selected.lower() in ["tsdl (export csv)", "tsdl (export)"]:
-                return "Enter Time (HH:MM:SS.mss)"
-            else:
-                return "Enter Time (HH:MM:SS.[mss,us,0])"
+        input_label = ttk.Label(win)
 
-        ttk.Label(win, text=get_time_format_label()).pack(padx=10, pady=5)
+        input_label.pack(padx=10,pady=(10, 5))
 
-        entry = tk.Entry(win, width=30)
-        entry.pack(padx=10, pady=5)
+        entry = tk.Entry(win,width=30)
+
+        entry.pack(padx=10,pady=5)
+
+        ttk.Label(win,text="Select Plot:").pack(padx=10,pady=(10, 5))
+
+        plot_numbers = [str(i + 1)for i in range(len(axes))]
+
+        plot_var = tk.StringVar(value=plot_numbers[0] if plot_numbers else "")
+
+        plot_combo = ttk.Combobox(win,textvariable=plot_var,values=plot_numbers,state="readonly",width=10)
+
+        plot_combo.pack(padx=10,pady=5)
+
+        def update_input_label(*args):
+
+            try:
+
+                plot_index = (int(plot_var.get()) - 1)
+
+                ax = axes[plot_index]
+
+                if getattr(ax, "_is_xy", False):
+
+                    input_label.config(text="Enter X Value")
+
+                else:
+
+                    if source_selected.lower() in ("opclogger","mfr opclogger"):
+
+                        input_label.config(text="Enter Time (HH:MM:SS)")
+
+                    elif source_selected.lower() == "mfr tsdl":
+
+                        input_label.config(text="Enter Time (HH:MM:SS.ffffff)")
+
+                    else:
+
+                        input_label.config(text="Enter Time (HH:MM:SS.mmm)")
+
+            except:
+                pass
+
+        plot_combo.bind("<<ComboboxSelected>>", update_input_label)
+
+        if plot_numbers:
+
+            win.after(10,lambda: plot_combo.set(plot_numbers[0]))
+
+        win.after(20,update_input_label)
 
         def apply():
+
             try:
+
+                try:
+
+                    plot_index = (int(plot_combo.get()) - 1)
+
+                except ValueError:
+
+                    messagebox.showwarning("Warning","Please select a plot.")
+
+                    return
+
+                if (plot_index < 0 or plot_index >= len(axes)):
+
+                    messagebox.showwarning("Warning","Invalid plot number.")
+
+                    return
+
+                ax = axes[plot_index]
+
+                if getattr(ax, "_is_xy", False):
+
+                    x = float(entry.get().strip())
+
+                    line = ax.axvline(x,color="red",linestyle="--",picker=5)
+
+                    line.line_type = "vertical"
+                    line._xy_mode = "manual"
+                    line._balls = []
+
+                    create_xy_vertical_balls_manual(ax,x,line)
+
+                    ylim = ax.get_ylim()
+
+                    txt = create_draggable_label(
+                        ax,
+                        x,
+                        ylim[1] - ((ylim[1] - ylim[0])* 0.05),
+                        f"{x:.3f}",
+                        color="red"
+                    )
+
+                    txt._is_cursor_label = True
+
+                    lines.append((line,txt,ax))
+
+                    update_measurements()
+                    update_slopes()
+
+                    canvas.draw_idle()
+
+                    win.destroy()
+
+                    return
+
                 user_input = entry.get().strip()
 
-                if source_selected.lower() in ["opclogger", "mfr opclogger"]:
+                if source_selected.lower() in ("opclogger","mfr opclogger"):
+
                     fmt = "%H:%M:%S"
-                elif source_selected == "mfr tsdl":
-                    fmt = "%H:%M:%S.%f"
-                else:
+
+                elif source_selected.lower() == "mfr tsdl":
+
                     fmt = "%H:%M:%S.%f"
 
-                parsed_time = pd.to_datetime(user_input, format=fmt, errors="coerce")
+                else:
+
+                    fmt = "%H:%M:%S.%f"
+
+                parsed_time = pd.to_datetime(user_input,format=fmt,errors="coerce")
 
                 if pd.isna(parsed_time):
+
                     raise ValueError("Invalid time format")
 
                 target_time = parsed_time.time()
@@ -5608,55 +6167,60 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 nearest_time = min(
                     df.index,
                     key=lambda t: abs(
-                        (t.hour * 3600 + t.minute * 60 + t.second + t.microsecond / 1e6)
-                        -
-                        (target_time.hour * 3600 + target_time.minute * 60 + target_time.second + target_time.microsecond / 1e6)
-                    )
+                        (t.hour * 3600+ t.minute * 60+ t.second+ t.microsecond / 1e6)-(target_time.hour * 3600+ target_time.minute * 60+ target_time.second+ target_time.microsecond / 1e6)))
+
+                if source_selected.lower() in ("opclogger","mfr opclogger"):
+
+                    label = nearest_time.strftime("%H:%M:%S")
+
+                elif source_selected.lower() == "mfr tsdl":
+
+                    label = (f"{nearest_time.strftime('%H:%M:%S')}."f"{nearest_time.microsecond:06d}").rstrip("0").rstrip(".")
+
+                else:
+
+                    ms = int(nearest_time.microsecond/ 1000)
+
+                    label = (f"{nearest_time.strftime('%H:%M:%S')}."f"{ms:03d}").rstrip("0").rstrip(".")
+
+                line = ax.axvline(
+                    nearest_time,
+                    color="red",
+                    linestyle="--",
+                    picker=5
                 )
 
-                def format_label(ts):
-                    if source_selected.lower() in ["opclogger", "mfr opclogger"]:
-                        return ts.strftime('%H:%M:%S')
-                    elif source_selected.lower() == "mfr tsdl":
-                        return f"{ts.strftime('%H:%M:%S')}.{ts.microsecond:06d}".rstrip("0").rstrip(".")
-                    else:
-                        ms = int(ts.microsecond / 1000)
-                        return f"{ts.strftime('%H:%M:%S')}.{ms:03d}".rstrip("0").rstrip(".")
+                line.line_type = "vertical"
+                line._xy_mode = "manual"
+                line._balls = []
 
-                label = format_label(nearest_time)
+                create_vertical_balls(ax,nearest_time,line)
 
-                for ax in axes:
-                    line = ax.axvline(nearest_time,color="red",linestyle="--",picker=5)
+                ylim = ax.get_ylim()
 
-                    line.line_type = "vertical"
-                    line._balls = []
+                txt = create_draggable_label(
+                    ax,
+                    nearest_time,
+                    ylim[1] -((ylim[1] - ylim[0])* 0.05),
+                    label,
+                    color="red"
+                )
 
-                    ylim = ax.get_ylim()
+                txt._is_cursor_label = True
 
-                    x_offset = (ax.get_xlim()[1] - ax.get_xlim()[0]) * 0.01
+                lines.append((line,txt,ax))
 
-                    txt = create_draggable_label(
-                        ax,
-                        nearest_time,
-                        ylim[1] - (ylim[1] - ylim[0]) * 0.05,
-                        label,
-                        color="red"
-                    )
+                update_measurements()
+                update_slopes()
 
-                    txt._is_cursor_label = True
+                canvas.draw_idle()
 
-                    lines.append((line, txt, ax))
-                    create_vertical_balls(ax, nearest_time,line)
-                    update_measurements()
-                    update_slopes()
-
-                canvas.draw()
                 win.destroy()
 
             except Exception as e:
-                messagebox.showerror("Error", f"Invalid time\n{e}")
+                messagebox.showerror("Error",str(e))
 
-        ttk.Button(win, text="Apply", command=apply).pack(pady=10)
+        ttk.Button(win,text="Apply",command=apply).pack(pady=15)
 
     def open_manual_hline():
 
@@ -5701,6 +6265,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
                 line = ax.axhline(y,color="green",linestyle="--",picker=5)
                 line.line_type = "horizontal"
+                line._xy_mode = "manual"
                 line._balls = []
 
                 xlim = ax.get_xlim()
@@ -5710,18 +6275,61 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
                 ylim = ax.get_ylim()
                 label_y = y + 0.03 * (ylim[1] - ylim[0])
 
+                if getattr(ax, "_is_xy", False):
+                    label_x = x_label
+                else:
+                    label_x = mdates.num2date(x_label)
+
                 txt = create_draggable_label(
                     ax,
-                    mdates.num2date(x_label),
+                    label_x,
                     label_y,
                     f"{y:.3f}".rstrip("0").rstrip("."),
                     color="green"
                 )
 
                 txt._is_cursor_label = True
-
                 lines.append((line, txt, ax))
-                create_horizontal_balls(ax, y,line)
+
+                if getattr(ax, "_is_xy", False):
+
+                    xdata = np.asarray(ax._xy_x)
+                    ydata = np.asarray(ax._xy_y)
+
+                    tolerance = 0.01
+
+                    indices = np.where(np.abs(ydata - y) <= tolerance)[0]
+
+                    for idx in indices:
+
+                        ball, = ax.plot(
+                            [xdata[idx]],
+                            [ydata[idx]],
+                            marker="o",
+                            markersize=5,
+                            color="orange",
+                            linestyle="None",
+                            picker=5,
+                            zorder=200
+                        )
+
+                        ball._is_measure_ball = True
+                        ball._ball_x = float(xdata[idx])
+                        ball._ball_y = float(ydata[idx])
+
+                        ball._signal = f"XY_{idx}"
+
+                        ball._parent_line = line
+                        ball._ball_index = len(line._balls)
+
+                        line._balls.append(ball)
+
+                else:
+
+                    create_horizontal_balls(ax,y,line)
+
+                update_measurements()
+                update_slopes()
 
                 canvas.draw()
                 win.destroy()
@@ -6606,11 +7214,14 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
     ToolTip(btn_copy,"Copy graph to clipboard")
 
     def on_click(event):
+
         if mode["type"] is None:
             return
 
         if event.inaxes is None:
             return
+
+        ax = event.inaxes
 
         if mode["type"] == "clear_fft":
 
@@ -6651,6 +7262,35 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
         ylim = ax.get_ylim()
 
         if mode["type"] == "v":
+
+            if getattr(ax, "_is_xy", False):
+
+                x = event.xdata
+
+                line = ax.axvline(x,color="red",linestyle="--",picker=5)
+
+                line.line_type = "vertical"
+                line._xy_mode = "nearest"
+                line._balls = []
+
+                create_xy_vertical_balls(ax,x,line)
+
+                txt = create_draggable_label(
+                    ax,
+                    x,
+                    ylim[1] - 0.05 * (ylim[1] - ylim[0]),
+                    f"{x:.3f}",
+                    color="red"
+                )
+
+                txt._is_cursor_label = True
+
+                lines.append((line, txt, ax))
+
+                canvas.draw_idle()
+                mode["type"] = None
+                return
+
             x_time = mdates.num2date(event.xdata)
             x_time = pd.Timestamp(x_time).tz_localize(None)
 
@@ -6662,6 +7302,7 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
             line._balls = []
 
             x_num = mdates.date2num(nearest_time)
+            
             for signal in ax.get_lines():
 
                 if signal == line:
@@ -6716,13 +7357,43 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
         elif mode["type"] == "tracker":
 
+            if getattr(ax, "_is_xy", False):
+
+                xpos = event.xdata
+
+                line = ax.axvline(
+                    xpos,
+                    color="red",
+                    linestyle="--",
+                    linewidth=1.5,
+                    picker=5
+                )
+
+                line.line_type = "tracker"
+
+                create_xy_tracker_labels(ax,xpos,line)
+
+                txt = create_draggable_label(
+                    ax,
+                    xpos,
+                    ylim[1] - 0.05 * (ylim[1] - ylim[0]),
+                    f"{xpos:.3f}",
+                    color="red"
+                )
+
+                txt._is_cursor_label = True
+
+                lines.append((line, txt, ax))
+
+                canvas.draw_idle()
+
+                mode["type"] = None
+                return
+
             x_time = mdates.num2date(event.xdata)
             x_time = pd.Timestamp(x_time).tz_localize(None)
 
-            nearest_time = min(
-                df.index,
-                key=lambda t: abs(t - x_time)
-            )
+            nearest_time = min(df.index,key=lambda t: abs(t - x_time))
 
             line = ax.axvline(
                 nearest_time,
@@ -6769,7 +7440,41 @@ def open_plot_window(parent, final_csv_path, source_selected="", new_window=Fals
 
             mode["type"] = None
 
-        else:
+        elif mode["type"] == "h":
+
+            if getattr(ax, "_is_xy", False):
+
+                y = event.ydata
+
+                line = ax.axhline(
+                    y,
+                    color="green",
+                    linestyle="--",
+                    picker=5
+                )
+
+                line.line_type = "horizontal"
+                line._xy_mode = "nearest"
+                line._balls = []
+
+                create_xy_horizontal_balls(ax,y,line)
+
+                txt = create_draggable_label(
+                    ax,
+                    xlim[0] + 0.95*(xlim[1]-xlim[0]),
+                    y,
+                    f"{y:.3f}",
+                    color="green"
+                )
+
+                txt._is_cursor_label = True
+
+                lines.append((line, txt, ax))
+
+                canvas.draw_idle()
+                mode["type"] = None
+                return
+
             y = event.ydata
 
             line = ax.axhline(y, color="green", linestyle="--", picker=5)
